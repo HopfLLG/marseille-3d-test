@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rendez-vous à Marseille</title>
+<meta name="description" content="Le secret de la Bonne Mère: ein Lernspiel für Französisch, Klasse 9">
+<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+<meta name="robots" content="noindex"><meta name="apple-mobile-web-app-capable" content="yes"><style>html,body{background:#0b1a2a;overscroll-behavior:none;-webkit-user-select:none;user-select:none}</style>
+<style>
+@font-face{font-family:Titel;src:url(titel.ttf);font-weight:100 900;font-display:swap}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b1a2a;color:#fffaf0;touch-action:none;font:20px/1.4 system-ui,sans-serif}
+#canvas{display:block;outline:none}
+#laden{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;text-align:center;padding:24px;box-sizing:border-box;background:linear-gradient(#0b1a2a8c,#0b1a2a59 45%,#0b1a2ab3),url(start.jpg) center/cover #0b1a2a;transition:opacity .6s}
+#laden.weg{opacity:0;pointer-events:none}
+h1{font:700 clamp(38px,6.6vw,66px)/1.1 Titel,system-ui;margin:3vh 0 0;text-shadow:0 3px 18px #051221}
+#laden p{margin:.4em 0 0;font-weight:600;text-shadow:0 2px 10px #051221}
+#stand{margin-top:auto;margin-bottom:7vh;width:min(420px,84vw)}
+progress{appearance:none;-webkit-appearance:none;width:100%;height:14px;border:0;border-radius:7px;overflow:hidden;background:#fffaf04d}
+progress::-webkit-progress-bar{background:none}
+progress::-webkit-progress-value{background:#f0a52b;border-radius:7px}
+progress::-moz-progress-bar{background:#f0a52b;border-radius:7px}
+#fehler{background:#fffaf0;color:#12263a;border-radius:18px;padding:20px 24px;text-align:left;text-shadow:none}
+#laden #fehler p{text-shadow:none;margin:0 0 14px;font-weight:400}
+#fehler button{font:600 20px system-ui;min-height:50px;padding:0 24px;border:0;border-radius:12px;background:#2f7a4b;color:#fff}
+@media (prefers-reduced-motion:reduce){#laden{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0" aria-label="Rendez-vous à Marseille, Lernspiel"></canvas>
+<main id="laden">
+<h1>Le secret de la Bonne Mère</h1>
+<p>Un jour à Marseille. Une enveloppe. Un gabian.</p>
+<div id="stand" role="status">
+<div id="balken"><progress id="wert" max="100" aria-label="Ladefortschritt"></progress><p id="text">Das Spiel wird geladen.</p></div>
+<div id="fehler" hidden><p id="grund"></p><button type="button" onclick="location.reload()">Noch einmal versuchen</button></div>
+</div>
+</main>
+<noscript>Das Spiel braucht JavaScript. Bitte im Browser einschalten.</noscript>
+<script>
+// Dateinamen mit Fassung: der Browser mischt nie alte und neue Teile
+const FASSUNG = "83650374", holen = window.fetch.bind(window);
+window.fetch = (u, o) => holen(typeof u === "string" && /^index\.(pck|wasm)$/.test(u) ? u + "?v=" + FASSUNG : u, o);
+if ("serviceWorker" in navigator && isSecureContext) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+<script src="index.js?v=83650374"></script>
+<script>
+const $ = (i) => document.getElementById(i);
+let fertig = false, zuletzt = Date.now();
+function fehler(t) { if (fertig) return; $("balken").hidden = true; $("fehler").hidden = false; $("grund").textContent = t; }
+const fehlt = typeof Engine === "undefined" ? null : Engine.getMissingFeatures({ threads: false });
+if (!fehlt) fehler("Ein Teil des Spiels wurde nicht geladen. Prüfe die Internetverbindung.");
+else if (fehlt.length) { console.error(fehlt.join()); fehler("Dieser Browser kann das Spiel nicht zeigen. Nimm ein aktuelles Safari, Chrome, Edge oder Firefox."); }
+else {
+  const uhr = setInterval(() => { if (Date.now() - zuletzt > 15000) $("text").textContent = "Das Netz ist gerade langsam. Bitte warten."; }, 3000);
+  new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":14939016,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4}).startGame({ onProgress(da, alle) {
+    zuletzt = Date.now();
+    if (!(alle > 0)) return;
+    $("wert").value = 100 * da / alle;
+    $("text").textContent = da < alle ? "Das Spiel wird geladen: " + Math.round(100 * da / alle) + " %" : "Gleich geht es los.";
+  } }).then(() => { fertig = true; clearInterval(uhr); $("laden").classList.add("weg"); setTimeout(() => $("laden").remove(), 700); $("canvas").focus(); },
+    (e) => { clearInterval(uhr); console.error(e); fehler("Das Laden hat nicht geklappt. Prüfe die Internetverbindung und versuch es noch einmal."); });
+}
+</script>
+</body>
+</html>
+

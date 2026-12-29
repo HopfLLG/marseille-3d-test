@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Marseille 3D: Klassenübersicht</title>
+<style>
+:root{--nacht:#12263a;--kalk:#fbf4e4;--meer:#0f5a73;--pinie:#1f7a4d;--ziegel:#a83413;--safran:#f2a629}
+*{box-sizing:border-box}
+body{margin:0;background:var(--kalk);color:var(--nacht);font:18px/1.45 system-ui,sans-serif}
+header{background:var(--nacht);color:#fff;padding:20px max(20px,calc(50vw - 520px))}
+h1{margin:0;font-size:26px;text-wrap:balance}
+main{max-width:1080px;margin:0 auto;padding:20px}
+form,.leiste{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+label{display:grid;gap:4px;font-weight:600;font-size:16px}
+input{font:20px system-ui;padding:10px 12px;border:2px solid var(--meer);border-radius:10px;background:#fff;color:inherit;width:220px}
+button{font:600 18px system-ui;min-height:48px;padding:0 20px;border:0;border-radius:10px;background:var(--pinie);color:#fff;cursor:pointer}
+button.still{background:var(--meer)}button.weg{background:var(--ziegel)}button.klein{min-height:40px;padding:0 12px;font-size:15px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--safran);outline-offset:2px}
+#meldung{min-height:28px;font-weight:600;margin:14px 0;color:var(--ziegel)}
+#zahlen{margin:18px 0;font-size:20px}
+.rolle{overflow-x:auto;margin:18px 0}
+table{border-collapse:collapse;width:100%;background:#fff;border-radius:12px}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid #e6dcc4;white-space:nowrap;font-variant-numeric:tabular-nums}
+th{font-size:15px}
+.code{font:15px ui-monospace,monospace}
+#link{word-break:break-all}
+p{max-width:70ch}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><h1>Rendez-vous à Marseille in 3D: Klassenübersicht</h1></header>
+<main>
+<form id="anmeldung">
+<label>Klassencode <input id="classe" required pattern="[A-Za-z0-9\-]{3,16}" placeholder="9E-MARS" autocapitalize="characters" autocomplete="off"></label>
+<label>Passwort <input id="passwort" type="password" required autocomplete="current-password"></label>
+<button>Anzeigen</button>
+</form>
+<p id="meldung" role="status"></p>
+<section id="inhalt" hidden>
+<p>Link für die Klasse: <a id="link"></a></p>
+<div class="leiste"><button class="still" id="neu" type="button">Aktualisieren</button><button class="still" id="kopieren" type="button">Link kopieren</button><button class="weg" id="leeren" type="button">Klasse leeren</button></div>
+<p id="zahlen"></p>
+<div class="rolle"><table><thead><tr><th>Spitzname</th><th>Ort im Spiel</th><th>Rangpunkte</th><th>Navettes</th><th>Ende</th><th>Zuletzt aktiv</th><th>Spielstand-Code</th><th></th></tr></thead><tbody id="zeilen"></tbody></table></div>
+<p>Der Server kennt nur Spitznamen und Zahlen. Die geschriebenen Texte und Fotos bleiben auf den Geräten. Wer 28 Tage nicht gespielt hat, wird automatisch gelöscht.</p>
+<p>Geheimwörter vergessen? Den Spielstand-Code notieren, den Eintrag löschen, die Person meldet sich neu an und gibt den Code im Spiel unter « Réglages » ein.</p>
+</section>
+</main>
+<script>
+const S = {"url": "https://pfoazufqrtqrhpbxzofn.supabase.co", "key": "sb_publishable_CPsYTnRVsoPJpG8Jef8TYg_MscCuZC_"};
+const N = {mouette:['Mouette',1],pistou:['Pistou',0],sardine:['Sardine',1],cigale:['Cigale',1],galet:['Galet',0],santon:['Santon',0],navette:['Navette',1],croissant:['Croissant',0],bateau:['Bateau',0],boule:['Boule',1],poisson:['Poisson',0],calanque:['Calanque',1]};
+const A = {rapide:['rapide','rapide'],malin:['malin','maligne'],courageux:['courageux','courageuse'],joyeux:['joyeux','joyeuse'],curieux:['curieux','curieuse'],gourmand:['gourmand','gourmande'],calme:['calme','calme'],ruse:['rusé','rusée'],bleu:['bleu','bleue'],dore:['doré','dorée'],sportif:['sportif','sportive'],fute:['futé','futée']};
+const O = {cour:'1 Schulhof',port:'1 Vieux-Port',panier:'2 Le Panier',salle:'2 Klassenraum',bus:'3 Bushaltestelle',calanque:'3 Calanque',eau:'3 Unter Wasser',claire:'4 Bei Camille',garde:'4 Basilika'};
+const F = {'':'',doree:"L'heure dorée",bleue:"L'heure bleue",secrete:'Auf Wiedersehen'};
+const $ = (i) => document.getElementById(i), name = (s) => { const [n, a] = s.split('-'); return `${N[n]?.[0] ?? n} ${A[a]?.[N[n]?.[1] ?? 0] ?? a}`; };
+let pw = '', kl = '';
+async function rufe(f, w) {
+  if (!S) throw new Error('Der Server ist in dieser Fassung nicht eingerichtet.');
+  let r; try { r = await fetch(`${S.url}/rest/v1/rpc/${f}`, { method: 'POST', headers: { apikey: S.key, Authorization: `Bearer ${S.key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(w) }); } catch { throw new Error('Keine Verbindung zum Server.'); }
+  if (r.status === 404) throw new Error('Die Tabellen fehlen noch. Bitte zuerst die SQL-Datei in Supabase ausführen.');
+  if (!r.ok) throw new Error(`Der Server meldet Fehler ${r.status}.`); return r.json();
+}
+function zelle(z, t, k) { const d = document.createElement('td'); d.textContent = t; if (k) d.className = k; z.append(d); return d; }
+async function lade() {
+  $('meldung').textContent = 'Einen Moment …';
+  try {
+    const d = await rufe('mrs3_lehrkraft_liste', { p_password: pw, p_classe: kl });
+    if (!d.ok) { $('inhalt').hidden = true; $('meldung').textContent = 'Das Passwort stimmt nicht.'; return; }
+    $('zeilen').replaceChildren(...d.lignes.map((l) => {
+      const z = document.createElement('tr'); zelle(z, name(l.surnom)); zelle(z, O[l.ort] ?? l.ort); zelle(z, l.punkte); zelle(z, l.navettes); zelle(z, F[l.fin] ?? ''); zelle(z, new Date(l.maj).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })); zelle(z, l.code, 'code');
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'weg klein'; b.textContent = 'Löschen'; b.setAttribute('aria-label', name(l.surnom) + ' löschen');
+      b.onclick = () => weg(l.surnom, `Eintrag „${name(l.surnom)}“ wirklich löschen?`); zelle(z, '').append(b); return z;
+    }));
+    $('zahlen').textContent = d.lignes.length ? `${d.lignes.length} dabei · ${d.lignes.filter((l) => l.fin).length} fertig · ${d.lignes.reduce((s, l) => s + l.navettes, 0)} Navettes zusammen` : 'Noch niemand hat sich mit diesem Klassencode angemeldet.';
+    const u = new URL('.', location.href); u.search = '?classe=' + kl; $('link').href = $('link').textContent = u.href; $('inhalt').hidden = false; $('meldung').textContent = '';
+  } catch (e) { $('meldung').textContent = e.message; }
+}
+async function weg(s, frage) { if (!confirm(frage)) return; try { await rufe('mrs3_lehrkraft_leeren', { p_password: pw, p_classe: kl, p_surnom: s }); await lade(); } catch (e) { $('meldung').textContent = e.message; } }
+$('anmeldung').onsubmit = (e) => { e.preventDefault(); kl = $('classe').value.trim().toUpperCase(); pw = $('passwort').value; lade(); };
+$('neu').onclick = lade; $('leeren').onclick = () => weg(null, `Alle Einträge der Klasse ${kl} wirklich löschen?`);
+$('kopieren').onclick = async () => { try { await navigator.clipboard.writeText($('link').href); $('meldung').textContent = 'Link kopiert.'; } catch { $('meldung').textContent = 'Kopieren geht hier nicht. Bitte den Link markieren.'; } };
+</script>
+</body>
+</html>

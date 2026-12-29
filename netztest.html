@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Marseille 3D: Netztest</title>
+<style>
+:root{--nacht:#12263a;--kalk:#fbf4e4;--meer:#0f5a73;--pinie:#1f7a4d;--ziegel:#a83413;--safran:#f2a629}
+*{box-sizing:border-box}
+body{margin:0;background:var(--kalk);color:var(--nacht);font:18px/1.45 system-ui,sans-serif}
+header{background:var(--nacht);color:#fff;padding:20px max(20px,calc(50vw - 520px))}
+h1{margin:0;font-size:26px;text-wrap:balance}
+main{max-width:1080px;margin:0 auto;padding:20px}
+form,.leiste{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+label{display:grid;gap:4px;font-weight:600;font-size:16px}
+input{font:20px system-ui;padding:10px 12px;border:2px solid var(--meer);border-radius:10px;background:#fff;color:inherit;width:220px}
+button{font:600 18px system-ui;min-height:48px;padding:0 20px;border:0;border-radius:10px;background:var(--pinie);color:#fff;cursor:pointer}
+button.still{background:var(--meer)}button.weg{background:var(--ziegel)}button.klein{min-height:40px;padding:0 12px;font-size:15px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--safran);outline-offset:2px}
+#meldung{min-height:28px;font-weight:600;margin:14px 0;color:var(--ziegel)}
+#zahlen{margin:18px 0;font-size:20px}
+.rolle{overflow-x:auto;margin:18px 0}
+table{border-collapse:collapse;width:100%;background:#fff;border-radius:12px}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid #e6dcc4;white-space:nowrap;font-variant-numeric:tabular-nums}
+th{font-size:15px}
+.code{font:15px ui-monospace,monospace}
+#link{word-break:break-all}
+p{max-width:70ch}
+[hidden]{display:none!important}
+ul{list-style:none;padding:0;margin:18px 0;max-width:760px}
+li{display:grid;grid-template-columns:34px 1fr;gap:4px 10px;padding:14px 0;border-bottom:1px solid #e6dcc4}
+li b{font-size:20px;line-height:1.3}li span{grid-column:2}
+.gut b:first-child{color:var(--pinie)}.halb b:first-child{color:#8a5200}.schlecht b:first-child{color:var(--ziegel)}
+textarea{width:100%;max-width:760px;min-height:170px;font:16px/1.5 system-ui;padding:12px;border:2px solid var(--meer);border-radius:10px;background:#fff;color:inherit}
+</style>
+</head>
+<body>
+<header><h1>Rendez-vous à Marseille in 3D: Netztest</h1></header>
+<main>
+<p>Diese Seite prüft, ob das Spiel auf diesem Gerät und in diesem Netz läuft. Sie lädt dafür rund 10 MB. Am besten im Schul-WLAN auf einem Schul-iPad öffnen.</p>
+<button id="los" type="button">Test starten</button>
+<ul id="liste" aria-live="polite"></ul>
+<section id="ende" hidden><p>Ergebnis zum Kopieren:</p><textarea id="text" readonly aria-label="Ergebnis"></textarea><p><button class="still" id="kop" type="button">Kopieren</button></p></section>
+</main>
+<script>
+const S = {"url": "https://pfoazufqrtqrhpbxzofn.supabase.co", "key": "sb_publishable_CPsYTnRVsoPJpG8Jef8TYg_MscCuZC_"}, $ = (i) => document.getElementById(i), START = 25;
+const Z = { gut: '✓', halb: '!', schlecht: '✗' }; let zeilen = [];
+function zeig(art, titel, text) {
+  const l = document.createElement('li'), a = document.createElement('b'), b = document.createElement('b'), t = document.createElement('span');
+  l.className = art; a.textContent = Z[art]; b.textContent = titel; t.textContent = text; l.append(a, b, t); $('liste').append(l); zeilen.push(`${Z[art]} ${titel}: ${text}`);
+}
+const mitZeit = (p, ms) => Promise.race([p, new Promise((_, r) => setTimeout(() => r(new Error('Zeit')), ms))]);
+$('los').onclick = async () => {
+  $('los').disabled = true; $('los').textContent = 'Test läuft …'; $('liste').textContent = ''; zeilen = []; $('ende').hidden = true;
+  const g = document.createElement('canvas').getContext('webgl2');
+  g ? zeig('gut', 'Grafik', 'WebGL 2 ist da.') : zeig('schlecht', 'Grafik', 'WebGL 2 fehlt. Das Spiel läuft in diesem Browser nicht.');
+  typeof WebAssembly === 'object' ? zeig('gut', 'Programm', 'WebAssembly ist erlaubt.') : zeig('schlecht', 'Programm', 'WebAssembly ist gesperrt. Das Spiel läuft so nicht.');
+  try {
+    const u = 'index.wasm?probe=' + Date.now(), t = performance.now(), a = await fetch(u, { cache: 'no-store' });
+    if (!a.ok) throw new Error(a.status);
+    await a.arrayBuffer(); const s = (performance.now() - t) / 1000;
+    const e = performance.getEntriesByType('resource').filter((x) => x.name.includes(u)).pop(), mb = (e?.encodedBodySize || 9.6e6) / 1e6, tempo = mb / s;
+    const allein = Math.round(START / tempo);
+    zeig(allein <= 30 ? 'gut' : allein <= 90 ? 'halb' : 'schlecht', 'Tempo', `${(tempo * 8).toFixed(0)} Mbit/s. Der erste Start dauert hier etwa ${allein} Sekunden. Laden viele Geräte zugleich, dauert es länger.`);
+  } catch { zeig('schlecht', 'Spieldateien', 'Die Dateien des Spiels lassen sich nicht laden. Vielleicht sperrt der Schulfilter github.io.'); }
+  try { localStorage.setItem('probe', '1'); localStorage.removeItem('probe'); await new Promise((o, r) => { const q = indexedDB.open('probe'); q.onsuccess = () => { q.result.close(); indexedDB.deleteDatabase('probe'); o(); }; q.onerror = r; }); zeig('gut', 'Speichern', 'Der Spielstand bleibt auf dem Gerät.'); }
+  catch { zeig('halb', 'Speichern', 'Hier wird nichts gespeichert, zum Beispiel im privaten Modus. Dann den Spielstand-Code abschreiben.'); }
+  if (!S) zeig('halb', 'Klassenserver', 'In dieser Fassung nicht eingerichtet. Das Spiel läuft trotzdem.');
+  else try {
+    const a = await mitZeit(fetch(S.url + '/rest/v1/rpc/mrs3_lehrkraft_liste', { method: 'POST', headers: { apikey: S.key, 'Content-Type': 'application/json' }, body: '{"p_password":"","p_classe":""}' }), 10000);
+    a.ok ? zeig('gut', 'Klassenserver', 'Erreichbar und eingerichtet.') : zeig('halb', 'Klassenserver', a.status === 404 ? 'Erreichbar, aber die Tabellen fehlen noch.' : 'Erreichbar, antwortet aber mit Fehler ' + a.status + '.');
+  } catch { zeig('halb', 'Klassenserver', 'Nicht erreichbar. Das Spiel läuft trotzdem, aber ohne Klassenübersicht.'); }
+  $('text').value = 'Netztest Marseille 3D, ' + new Date().toLocaleString('de-DE') + '\n' + zeilen.join('\n') + '\n' + navigator.userAgent;
+  $('ende').hidden = false; $('los').disabled = false; $('los').textContent = 'Noch einmal testen';
+};
+$('kop').onclick = () => navigator.clipboard.writeText($('text').value).then(() => { $('kop').textContent = 'Kopiert'; }).catch(() => $('text').select());
+</script>
+</body>
+</html>
