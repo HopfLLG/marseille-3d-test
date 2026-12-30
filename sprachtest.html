@@ -25,7 +25,7 @@ textarea{width:100%;min-height:180px;font:15px/1.5 ui-monospace,monospace;paddin
 </style>
 </head>
 <body>
-<header><h1>Sprachtest Französisch</h1></header>
+<header><h1>Sprachtest Französisch (Fassung 2)</h1></header>
 <main>
 <p>Erkennt dieses iPad gesprochenes Französisch, auch ohne Netz? Bitte selbst testen, nicht mit Kindern. Die Seite speichert und sendet nichts. Die Spracherkennung von Safari kann aber Audio an Apple schicken, solange das iPad online ist.</p>
 <p><b>Ablauf:</b> 1. Die drei Aufgaben online sprechen. 2. Flugmodus einschalten und WLAN aus. <b>Die Seite nicht neu laden.</b> 3. Alle drei noch einmal sprechen. 4. Ergebnis unten kopieren.</p>
@@ -53,7 +53,7 @@ const FEHLER = {
 };
 const Erkennung = window.SpeechRecognition || window.webkitSpeechRecognition;
 const $ = (i) => document.getElementById(i);
-const zeilen = [];
+const zeilen = ['Seitenfassung 2'];
 
 const woerter = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .replace(/(\d)\s*(?:heures?|h|:)\s*(?=\d|\b)/g, '$1 h ').split(/[^a-z0-9]+/).filter(Boolean);
@@ -87,26 +87,26 @@ for (const a of AUFGABEN) {
   s.append(h, p, l, k, e); $('aufgaben').append(s);
   k.disabled = !Erkennung;
   k.onclick = () => {
-    if (aktiv) { aktiv.stop(); return; }
-    const r = new Erkennung(), offline = !navigator.onLine;
-    let text = '', fertig = false, fehler = '', ende = 0;
-    r.lang = 'fr-FR'; r.interimResults = true; r.continuous = false;
-    [...l.children].forEach((li) => li.classList.remove('treffer'));
-    e.className = 'gehoert'; e.textContent = 'Ich höre zu …';
-    r.onspeechend = () => { ende = performance.now(); };
-    r.onresult = (ev) => {
-      text = [...ev.results].map((x) => x[0].transcript).join(' ').trim();
-      fertig = [...ev.results].every((x) => x.isFinal);
-      e.textContent = text;
-    };
-    r.onerror = (ev) => { fehler = ev.error; };
-    r.onend = () => {
-      aktiv = null; k.textContent = 'Sprechen'; k.classList.remove('laeuft');
+    if (aktiv) {
+      const selbst = aktiv.knopf === k;
+      if (selbst) { aktiv.halt(); return; }
+      aktiv.schluss('abgelöst');
+    }
+    const r = new Erkennung(), offline = !navigator.onLine, t0 = performance.now(), ereignisse = [];
+    let text = '', fertig = false, fehler = '', ende = 0, vorbei = false, stille = 0, not = 0;
+    const merke = (n) => { if (!vorbei) ereignisse.push(n + ' ' + ((performance.now() - t0) / 1000).toFixed(1)); };
+    // Safari meldet das Ende nicht immer: dann schließt die Seite den Versuch selbst ab.
+    const schluss = (grund) => {
+      if (vorbei) return;
+      merke(grund); vorbei = true; aktiv = null;
+      clearTimeout(stille); clearTimeout(not); clearTimeout(grenze);
+      try { r.abort(); } catch {}
+      k.textContent = 'Sprechen'; k.classList.remove('laeuft');
       const i = zuordnen(text, a.optionen);
       if (i >= 0) l.children[i].classList.add('treffer');
-      if (fehler || !text) {
+      if (!text) {
         e.className = 'gehoert fehler';
-        e.textContent = (FEHLER[fehler] || (fehler ? 'Fehler: ' + fehler : 'Kein Text erkannt.')) + (text ? ' Gehört: ' + text : '');
+        e.textContent = FEHLER[fehler] || (fehler ? 'Fehler: ' + fehler : 'Kein Text erkannt.');
       } else {
         e.textContent = 'Gehört: ' + text + (a.optionen.length ? (i >= 0 ? ' → ' + a.optionen[i] : ' → keine Antwort passt') : '');
       }
@@ -115,10 +115,33 @@ for (const a of AUFGABEN) {
       if (text && !fertig) teile.push('nur vorläufig');
       if (text && ende) teile.push(((performance.now() - ende) / 1000).toFixed(1) + ' s nach Sprechende');
       if (fehler) teile.push('Fehler ' + fehler);
-      zeilen.push(teile.join(' | ')); bericht();
+      zeilen.push(teile.join(' | '), '    ' + ereignisse.join(', ')); bericht();
     };
-    try { r.start(); aktiv = r; k.textContent = 'Stopp'; k.classList.add('laeuft'); }
-    catch (x) { e.className = 'gehoert fehler'; e.textContent = 'Start fehlgeschlagen: ' + x.message; }
+    const halt = () => {
+      if (vorbei || not) return;
+      merke('stopp');
+      not = setTimeout(() => schluss('ohne-end'), 3000);
+      try { r.stop(); } catch {}
+    };
+    const grenze = setTimeout(halt, a.optionen.length ? 12000 : 25000);
+    r.lang = 'fr-FR'; r.interimResults = true; r.continuous = false;
+    [...l.children].forEach((li) => li.classList.remove('treffer'));
+    e.className = 'gehoert'; e.textContent = 'Ich höre zu …';
+    for (const n of ['start', 'audiostart', 'speechstart', 'audioend', 'nomatch']) r['on' + n] = () => merke(n);
+    r.onspeechend = () => { ende = performance.now(); merke('speechend'); };
+    r.onresult = (ev) => {
+      if (vorbei) return;
+      text = [...ev.results].map((x) => x[0].transcript).join(' ').trim();
+      fertig = [...ev.results].every((x) => x.isFinal);
+      merke(fertig ? 'result-final' : 'result');
+      e.textContent = text;
+      clearTimeout(stille); stille = setTimeout(halt, 2500);
+    };
+    r.onerror = (ev) => { if (!vorbei) fehler = ev.error; merke('error'); };
+    r.onend = () => schluss('end');
+    aktiv = { knopf: k, halt, schluss }; k.textContent = 'Stopp'; k.classList.add('laeuft');
+    try { r.start(); }
+    catch (x) { fehler = x.message; schluss('start-fehlgeschlagen'); }
   };
 }
 if (!Erkennung) {
