@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Marseille 3D: Sprachtest</title>
+<style>
+:root{--nacht:#12263a;--kalk:#fbf4e4;--meer:#0f5a73;--pinie:#1f7a4d;--ziegel:#a83413;--safran:#f2a629}
+*{box-sizing:border-box}
+body{margin:0;background:var(--kalk);color:var(--nacht);font:18px/1.45 system-ui,sans-serif}
+header{background:var(--nacht);color:#fff;padding:20px}
+h1{margin:0;font-size:26px}h2{font-size:20px;margin:0 0 4px}
+main{max-width:760px;margin:0 auto;padding:20px}
+section{background:#fff;border-radius:12px;padding:16px;margin:16px 0}
+button{font:600 18px system-ui;min-height:48px;padding:0 20px;border:0;border-radius:10px;background:var(--pinie);color:#fff;cursor:pointer}
+button.laeuft{background:var(--ziegel)}button:disabled{opacity:.45}
+button:focus-visible{outline:3px solid var(--safran);outline-offset:2px}
+#netz{font-weight:700}
+.wahl{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;padding:0;list-style:none}
+.wahl li{border:2px solid #e6dcc4;border-radius:10px;padding:6px 12px}
+.wahl li.treffer{border-color:var(--pinie);background:#e3f3ea;font-weight:700}
+.gehoert{min-height:28px;margin:10px 0 0;font-weight:600}
+.fehler{color:var(--ziegel)}
+textarea{width:100%;min-height:180px;font:15px/1.5 ui-monospace,monospace;padding:12px;border:2px solid var(--meer);border-radius:10px}
+</style>
+</head>
+<body>
+<header><h1>Sprachtest Französisch</h1></header>
+<main>
+<p>Erkennt dieses iPad gesprochenes Französisch, auch ohne Netz? Bitte selbst testen, nicht mit Kindern. Die Seite speichert und sendet nichts. Die Spracherkennung von Safari kann aber Audio an Apple schicken, solange das iPad online ist.</p>
+<p><b>Ablauf:</b> 1. Die drei Aufgaben online sprechen. 2. Flugmodus einschalten und WLAN aus. <b>Die Seite nicht neu laden.</b> 3. Alle drei noch einmal sprechen. 4. Ergebnis unten kopieren.</p>
+<p>Verbindung: <span id="netz"></span></p>
+<p id="sperre" class="fehler" hidden></p>
+<div id="aufgaben"></div>
+<h2>Ergebnis</h2>
+<textarea id="bericht" readonly aria-label="Ergebnis"></textarea>
+<p><button id="kopieren" type="button">Kopieren</button></p>
+</main>
+<script>
+const AUFGABEN = [
+  { titel: 'À quelle heure ?', sag: 'Sprich eine der Uhrzeiten.', optionen: ['à 9 h 45', 'à 10 h 15', 'à 10 h 45'] },
+  { titel: 'Où ?', sag: 'Sprich einen der Orte.', optionen: ['devant la mairie', 'devant le Ferry Boat', 'devant la fontaine'] },
+  { titel: 'Schreibfeld', sag: 'Sprich: „Ce matin, on était au collège et une mouette a volé mes navettes.“', optionen: [] }
+];
+const FEHLER = {
+  'not-allowed': 'Mikrofon oder Spracherkennung nicht erlaubt.',
+  'service-not-allowed': 'Spracherkennung gesperrt. Sind Siri und Diktierfunktion eingeschaltet?',
+  'network': 'Die Erkennung braucht hier das Netz.',
+  'language-not-supported': 'Französisch wird nicht unterstützt.',
+  'no-speech': 'Nichts gehört.',
+  'audio-capture': 'Kein Mikrofon verfügbar.',
+  'aborted': 'Abgebrochen.'
+};
+const Erkennung = window.SpeechRecognition || window.webkitSpeechRecognition;
+const $ = (i) => document.getElementById(i);
+const zeilen = [];
+
+const woerter = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .replace(/(\d)\s*(?:heures?|h|:)\s*(?=\d|\b)/g, '$1 h ').split(/[^a-z0-9]+/).filter(Boolean);
+
+// Nur Wörter zählen, die nicht in jeder Antwort stehen. Bei Gleichstand kein Treffer.
+function zuordnen(gesagt, optionen) {
+  if (!optionen.length) return -1;
+  const g = new Set(woerter(gesagt)), o = optionen.map(woerter);
+  const werte = o.map((w) => {
+    const eigen = w.filter((x) => !o.every((v) => v.includes(x)));
+    return eigen.filter((x) => g.has(x)).length / eigen.length;
+  });
+  const best = Math.max(...werte);
+  return best > 0.5 && werte.filter((w) => w === best).length === 1 ? werte.indexOf(best) : -1;
+}
+
+function bericht() {
+  $('bericht').value = [navigator.userAgent, ...zeilen].join('\n');
+}
+function netz() {
+  $('netz').textContent = navigator.onLine ? 'online' : 'offline';
+}
+
+let aktiv = null;
+for (const a of AUFGABEN) {
+  const s = document.createElement('section'), h = document.createElement('h2'), p = document.createElement('p');
+  const l = document.createElement('ul'), k = document.createElement('button'), e = document.createElement('p');
+  h.textContent = a.titel; p.textContent = a.sag; l.className = 'wahl'; k.type = 'button'; k.textContent = 'Sprechen';
+  e.className = 'gehoert'; e.setAttribute('aria-live', 'polite');
+  for (const o of a.optionen) { const li = document.createElement('li'); li.textContent = o; l.append(li); }
+  s.append(h, p, l, k, e); $('aufgaben').append(s);
+  k.disabled = !Erkennung;
+  k.onclick = () => {
+    if (aktiv) { aktiv.stop(); return; }
+    const r = new Erkennung(), offline = !navigator.onLine;
+    let text = '', fertig = false, fehler = '', ende = 0;
+    r.lang = 'fr-FR'; r.interimResults = true; r.continuous = false;
+    [...l.children].forEach((li) => li.classList.remove('treffer'));
+    e.className = 'gehoert'; e.textContent = 'Ich höre zu …';
+    r.onspeechend = () => { ende = performance.now(); };
+    r.onresult = (ev) => {
+      text = [...ev.results].map((x) => x[0].transcript).join(' ').trim();
+      fertig = [...ev.results].every((x) => x.isFinal);
+      e.textContent = text;
+    };
+    r.onerror = (ev) => { fehler = ev.error; };
+    r.onend = () => {
+      aktiv = null; k.textContent = 'Sprechen'; k.classList.remove('laeuft');
+      const i = zuordnen(text, a.optionen);
+      if (i >= 0) l.children[i].classList.add('treffer');
+      if (fehler || !text) {
+        e.className = 'gehoert fehler';
+        e.textContent = (FEHLER[fehler] || (fehler ? 'Fehler: ' + fehler : 'Kein Text erkannt.')) + (text ? ' Gehört: ' + text : '');
+      } else {
+        e.textContent = 'Gehört: ' + text + (a.optionen.length ? (i >= 0 ? ' → ' + a.optionen[i] : ' → keine Antwort passt') : '');
+      }
+      const teile = [offline ? 'OFFLINE' : 'online', a.titel, text ? '„' + text + '“' : 'kein Text'];
+      if (i >= 0) teile.push('→ ' + a.optionen[i]);
+      if (text && !fertig) teile.push('nur vorläufig');
+      if (text && ende) teile.push(((performance.now() - ende) / 1000).toFixed(1) + ' s nach Sprechende');
+      if (fehler) teile.push('Fehler ' + fehler);
+      zeilen.push(teile.join(' | ')); bericht();
+    };
+    try { r.start(); aktiv = r; k.textContent = 'Stopp'; k.classList.add('laeuft'); }
+    catch (x) { e.className = 'gehoert fehler'; e.textContent = 'Start fehlgeschlagen: ' + x.message; }
+  };
+}
+if (!Erkennung) {
+  $('sperre').hidden = false;
+  $('sperre').textContent = 'Dieser Browser bietet keine Spracherkennung. Bitte in Safari auf dem iPad öffnen.';
+  zeilen.push('Keine Spracherkennung im Browser');
+}
+$('kopieren').onclick = async () => {
+  try { await navigator.clipboard.writeText($('bericht').value); $('kopieren').textContent = 'Kopiert'; }
+  catch { $('bericht').select(); }
+};
+addEventListener('online', netz); addEventListener('offline', netz); netz(); bericht();
+</script>
+</body>
+</html>
