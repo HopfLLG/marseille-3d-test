@@ -25,7 +25,7 @@ textarea{width:100%;min-height:180px;font:15px/1.5 ui-monospace,monospace;paddin
 </style>
 </head>
 <body>
-<header><h1>Sprachtest Französisch (Fassung 2)</h1></header>
+<header><h1>Sprachtest Französisch (Fassung 3)</h1></header>
 <main>
 <p>Erkennt dieses iPad gesprochenes Französisch, auch ohne Netz? Bitte selbst testen, nicht mit Kindern. Die Seite speichert und sendet nichts. Die Spracherkennung von Safari kann aber Audio an Apple schicken, solange das iPad online ist.</p>
 <p><b>Ablauf:</b> 1. Die drei Aufgaben online sprechen. 2. Flugmodus einschalten und WLAN aus. <b>Die Seite nicht neu laden.</b> 3. Alle drei noch einmal sprechen. 4. Ergebnis unten kopieren.</p>
@@ -53,7 +53,7 @@ const FEHLER = {
 };
 const Erkennung = window.SpeechRecognition || window.webkitSpeechRecognition;
 const $ = (i) => document.getElementById(i);
-const zeilen = ['Seitenfassung 2'];
+const zeilen = ['Seitenfassung 3'];
 
 const woerter = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .replace(/(\d)\s*(?:heures?|h|:)\s*(?=\d|\b)/g, '$1 h ').split(/[^a-z0-9]+/).filter(Boolean);
@@ -78,6 +78,8 @@ function netz() {
 }
 
 let aktiv = null;
+// Eine Erkennung für alle Aufnahmen: auf dem Testgerät hörte Safari nach der ersten oft nichts mehr.
+let geraet = null;
 for (const a of AUFGABEN) {
   const s = document.createElement('section'), h = document.createElement('h2'), p = document.createElement('p');
   const l = document.createElement('ul'), k = document.createElement('button'), e = document.createElement('p');
@@ -92,7 +94,7 @@ for (const a of AUFGABEN) {
       if (selbst) { aktiv.halt(); return; }
       aktiv.schluss('abgelöst');
     }
-    const r = new Erkennung(), offline = !navigator.onLine, t0 = performance.now(), ereignisse = [];
+    const neu = !geraet, r = geraet || (geraet = new Erkennung()), offline = !navigator.onLine, t0 = performance.now(), ereignisse = [];
     let text = '', fertig = false, fehler = '', ende = 0, vorbei = false, stille = 0, not = 0;
     const merke = (n) => { if (!vorbei) ereignisse.push(n + ' ' + ((performance.now() - t0) / 1000).toFixed(1)); };
     // Safari meldet das Ende nicht immer: dann schließt die Seite den Versuch selbst ab.
@@ -100,7 +102,7 @@ for (const a of AUFGABEN) {
       if (vorbei) return;
       merke(grund); vorbei = true; aktiv = null;
       clearTimeout(stille); clearTimeout(not); clearTimeout(grenze);
-      try { r.abort(); } catch {}
+      if (grund !== 'end') { geraet = null; try { r.abort(); } catch {} }
       k.textContent = 'Sprechen'; k.classList.remove('laeuft');
       const i = zuordnen(text, a.optionen);
       if (i >= 0) l.children[i].classList.add('treffer');
@@ -124,6 +126,7 @@ for (const a of AUFGABEN) {
       try { r.stop(); } catch {}
     };
     const grenze = setTimeout(halt, a.optionen.length ? 12000 : 25000);
+    merke(neu ? 'neu' : 'wiederverwendet');
     r.lang = 'fr-FR'; r.interimResults = true; r.continuous = false;
     [...l.children].forEach((li) => li.classList.remove('treffer'));
     e.className = 'gehoert'; e.textContent = 'Ich höre zu …';
